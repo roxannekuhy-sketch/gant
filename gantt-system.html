@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>甘特圖系統</title>
+<style>
+  :root{
+    --bg:#111318; --panel:#1a1d23; --panel-2:#22262d; --line:#31353d; --line-soft:#282c33;
+    --text:#e8e9ec; --sub:#9aa0aa; --accent:#6fb1ff; --today:#ff8a5c; --crit:#ff5c6c; --good:#5fd68a;
+    --radius:10px; --rowh:40px; --headh:30px; font-size:16px;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Microsoft JhengHei",sans-serif; }
+  .wrap{ max-width:1500px; margin:0 auto; padding:28px 22px 70px; }
+
+  header{ display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:14px; margin-bottom:18px; }
+  .eyebrow{ font-size:11.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--accent); font-weight:700; margin:0 0 6px; }
+  #projectName{ font-size:22px; font-weight:700; background:transparent; border:none; color:var(--text); border-bottom:1px solid transparent; min-width:240px; padding:2px 0; }
+  #projectName:focus{ outline:none; border-bottom:1px solid var(--accent); }
+  #projectMeta{ color:var(--sub); font-size:12.5px; margin-top:4px; }
+
+  .toolbar{ display:flex; gap:8px; flex-wrap:wrap; }
+  button{ font-family:inherit; font-size:13px; font-weight:600; border-radius:8px; border:1px solid var(--line);
+    padding:7px 13px; cursor:pointer; background:var(--panel-2); color:var(--text); transition:transform .08s,border-color .15s; }
+  button:hover{ border-color:#4b515c; }
+  button:active{ transform:scale(.97); }
+  button.primary{ background:var(--accent); color:#0d1b2a; border-color:var(--accent); }
+  button.primary:hover{ filter:brightness(1.08); }
+  button.ghost{ background:transparent; }
+  button.tiny{ padding:3px 7px; font-size:11.5px; border-radius:6px; }
+  select,input[type=date],input[type=number],input[type=text]{ font-family:inherit; background:var(--panel-2);
+    border:1px solid var(--line); color:var(--text); border-radius:6px; padding:6px 8px; font-size:13px; }
+
+  .panel{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); margin-bottom:16px; overflow:hidden; }
+  .panel-head{ display:flex; justify-content:space-between; align-items:center; padding:11px 15px; border-bottom:1px solid var(--line); gap:12px; flex-wrap:wrap; }
+  .panel-head .left{ display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  .panel-head label{ font-size:12px; color:var(--sub); display:flex; gap:6px; align-items:center; }
+  .chk{ display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--sub); }
+
+  .gantt-scroll{ overflow:auto; max-height:64vh; position:relative; }
+  .gantt{ display:grid; position:relative; }
+  .g-header-row,.g-row{ display:grid; grid-template-columns:subgrid; grid-column:1/-1; position:relative; }
+  .g-header-row{ position:sticky; z-index:6; background:var(--panel); }
+  .g-header-row.r1{ top:0; }
+  .g-header-row.r2{ top:var(--headh); }
+  .g-corner,.g-name-cell{ position:sticky; left:0; background:var(--panel); z-index:7; border-right:1px solid var(--line); }
+  .g-corner{ z-index:8; border-bottom:1px solid var(--line); display:flex; align-items:center; padding:0 12px; font-size:11px; color:var(--sub); text-transform:uppercase; letter-spacing:.05em; height:var(--headh); }
+  .g-month-cell{ font-size:11px; color:var(--sub); text-align:center; border-bottom:1px solid var(--line); border-left:1px solid var(--line-soft); white-space:nowrap; display:flex; align-items:center; justify-content:center; height:var(--headh); }
+  .g-sub-cell{ font-size:10px; color:var(--sub); text-align:center; border-bottom:1px solid var(--line); border-left:1px solid var(--line-soft); display:flex; align-items:center; justify-content:center; height:var(--headh); }
+  .g-sub-cell.weekend{ background:rgba(255,255,255,.02); }
+  .g-sub-cell.today{ color:var(--today); font-weight:700; }
+
+  .g-name-cell{ padding:0 8px 0 6px; display:flex; align-items:center; gap:4px; font-size:12.5px; height:var(--rowh); min-height:var(--rowh); }
+  .g-name-cell .indent{ flex-shrink:0; }
+  .g-name-cell .toggle{ width:16px; height:16px; flex-shrink:0; display:flex; align-items:center; justify-content:center; cursor:pointer; color:var(--sub); font-size:10px; border-radius:3px; }
+  .g-name-cell .toggle:hover{ background:var(--panel-2); }
+  .g-name-cell .swatch{ width:8px; height:8px; border-radius:2px; flex-shrink:0; }
+  .g-name-cell .milestone-ic{ color:var(--accent); font-size:11px; flex-shrink:0; }
+  .g-name-cell input[type=text]{ background:transparent; border:none; color:var(--text); font-size:12.5px; width:100%; padding:3px 2px; border-radius:4px; }
+  .g-name-cell input[type=text]:focus{ outline:1px solid var(--line); background:var(--panel-2); }
+  .g-name-cell .row-btns{ display:flex; gap:2px; opacity:0; flex-shrink:0; }
+  .g-name-cell:hover .row-btns{ opacity:1; }
+  .g-name-cell .row-btns button{ background:transparent; border:none; padding:2px 4px; font-size:11px; color:var(--sub); cursor:pointer; }
+  .g-name-cell .row-btns button:hover{ color:var(--text); }
+  .g-name-cell .row-btns button.rm-btn:hover{ color:var(--crit); }
+
+  .g-cell{ border-bottom:1px solid var(--line-soft); border-left:1px solid var(--line-soft); min-height:var(--rowh); }
+  .g-cell.weekend{ background:rgba(255,255,255,.015); }
+  .g-cell.today{ background:rgba(255,138,92,.06); }
+
+  .bar{ position:absolute; top:7px; height:26px; border-radius:6px; display:flex; align-items:center; padding:0 8px;
+    font-size:11px; color:#10131a; font-weight:600; white-space:nowrap; overflow:hidden; box-shadow:0 1px 2px rgba(0,0,0,.35); cursor:grab; z-index:2; }
+  .bar:active{ cursor:grabbing; }
+  .bar.critical{ outline:2px solid var(--crit); outline-offset:1px; }
+  .bar .progress-fill{ position:absolute; left:0; top:0; bottom:0; background:rgba(0,0,0,.22); border-radius:6px 0 0 6px; }
+  .bar .bar-label{ position:relative; z-index:1; pointer-events:none; }
+  .bar .rh{ position:absolute; top:0; bottom:0; width:7px; cursor:ew-resize; z-index:3; }
+  .bar .rh.left{ left:0; } .bar .rh.right{ right:0; }
+
+  .bar-group{ position:absolute; top:14px; height:12px; border-radius:2px; background:#565c66; z-index:2; cursor:default; }
+  .bar-group::before,.bar-group::after{ content:''; position:absolute; top:0; width:0; height:0; border-style:solid; }
+  .bar-group::before{ left:0; border-width:12px 0 0 7px; border-color:transparent transparent transparent #565c66; }
+  .bar-group::after{ right:0; border-width:0 0 12px 7px; border-color:transparent transparent #565c66 transparent; }
+  .bar-group .gfill{ position:absolute; left:0; top:0; bottom:0; background:var(--accent); border-radius:2px; }
+  .bar-group-label{ position:absolute; top:-1px; font-size:11px; font-weight:700; color:var(--text); white-space:nowrap; pointer-events:none; z-index:2; }
+
+  .milestone{ position:absolute; top:9px; width:20px; height:20px; transform:rotate(45deg); border-radius:3px; z-index:2; cursor:grab; box-shadow:0 1px 2px rgba(0,0,0,.35); }
+  .milestone:active{ cursor:grabbing; }
+  .milestone.critical{ outline:2px solid var(--crit); outline-offset:2px; }
+  .milestone-label{ position:absolute; top:11px; font-size:11px; font-weight:600; color:var(--text); white-space:nowrap; z-index:2; pointer-events:none; }
+
+  .today-line{ position:absolute; top:0; bottom:0; width:2px; background:var(--today); z-index:5; pointer-events:none; }
+  #depSvg{ position:absolute; top:0; left:0; z-index:4; pointer-events:none; }
+
+  .legend{ display:flex; gap:16px; flex-wrap:wrap; align-items:center; padding:10px 15px; font-size:12px; color:var(--sub); border-top:1px solid var(--line); }
+  .legend .dot{ display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px; vertical-align:middle; }
+  .empty-state{ padding:36px 20px; text-align:center; color:var(--sub); font-size:13px; }
+
+  .side{ display:flex; gap:16px; flex-wrap:wrap; margin-bottom:16px; }
+  .side .panel{ flex:1; min-width:280px; margin-bottom:0; }
+  .dep-list{ max-height:160px; overflow:auto; padding:6px 15px 14px; }
+  .dep-item{ display:flex; justify-content:space-between; align-items:center; font-size:12.5px; padding:6px 0; border-bottom:1px solid var(--line-soft); color:var(--sub); }
+  .dep-item span.names{ color:var(--text); }
+  .dep-item button{ padding:2px 8px; font-size:11px; }
+
+  footer{ margin-top:26px; color:#5b616b; font-size:12px; text-align:center; }
+
+  .modal-backdrop{ position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; align-items:center; justify-content:center; z-index:50; padding:20px; }
+  .modal-backdrop.show{ display:flex; }
+  .modal{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:20px; width:420px; max-width:100%; max-height:88vh; overflow:auto; }
+  .modal h3{ margin:0 0 14px; font-size:15px; }
+  .modal .field{ margin-bottom:12px; display:flex; flex-direction:column; gap:5px; }
+  .modal .field label{ font-size:12px; color:var(--sub); }
+  .modal .field input,.modal .field select{ width:100%; }
+  .modal .row2{ display:flex; gap:10px; }
+  .modal .row2>div{ flex:1; }
+  .modal .actions{ display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
+  .color-options{ display:flex; gap:6px; flex-wrap:wrap; }
+  .color-dot{ width:20px; height:20px; border-radius:6px; cursor:pointer; border:2px solid transparent; }
+  .color-dot.sel{ border-color:#fff; }
+  .dep-checks{ max-height:140px; overflow:auto; border:1px solid var(--line); border-radius:6px; padding:8px; }
+  .dep-checks label{ display:flex; align-items:center; gap:7px; font-size:12.5px; color:var(--text); padding:3px 0; }
+
+  @media print{
+    body{ background:#fff; color:#000; }
+    .toolbar,.panel-head,.side,footer,.row-btns,.rh{ display:none !important; }
+    .panel{ border:none; }
+    .g-name-cell,.g-corner,.g-header-row{ background:#fff; }
+    .gantt-scroll{ max-height:none; overflow:visible; }
+    .bar,.bar-group,.milestone{ box-shadow:none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <p class="eyebrow">專案時程管理</p>
+      <input id="projectName" type="text" value="未命名專案">
+      <div id="projectMeta">0 個項目</div>
+    </div>
+    <div class="toolbar">
+      <button class="ghost" id="newProjectBtn">新專案</button>
+      <button class="ghost" id="exportBtn">匯出 JSON</button>
+      <button class="ghost" id="importBtn">匯入 JSON</button>
+      <input type="file" id="importFile" accept="application/json" style="display:none;">
+      <button class="ghost" id="exportCsvBtn">匯出 CSV</button>
+      <button class="ghost" id="printBtn">列印 / PDF</button>
+    </div>
+  </header>
+
+  <div class="panel">
+    <div class="panel-head">
+      <div class="left">
+        <label>起始日 <input type="date" id="viewStart"></label>
+        <label>範圍
+          <select id="viewDays">
+            <option value="30">30 天</option>
+            <option value="45">45 天</option>
+            <option value="60" selected>60 天</option>
+            <option value="90">90 天</option>
+            <option value="180">180 天</option>
+          </select>
+        </label>
+        <label>縮放
+          <select id="zoomSel">
+            <option value="day">日</option>
+            <option value="week">週</option>
+            <option value="month">月</option>
+          </select>
+        </label>
+        <button class="ghost" id="fitBtn">配合任務範圍</button>
+        <button class="ghost" id="todayBtn">回到今天</button>
+        <span class="chk"><input type="checkbox" id="critToggle"> 顯示關鍵路徑</span>
+      </div>
+      <div class="left">
+        <button class="primary" id="addTaskBtn">+ 新增任務</button>
+      </div>
+    </div>
+
+    <div class="gantt-scroll" id="ganttScroll">
+      <div class="gantt" id="gantt"></div>
+    </div>
+
+    <div class="empty-state" id="emptyState" style="display:none;">還沒有任務，點「+ 新增任務」開始規劃你的專案</div>
+    <div class="legend" id="legend"></div>
+  </div>
+
+  <div class="side">
+    <div class="panel">
+      <div class="panel-head"><div class="left"><strong style="font-size:13px;">相依關係</strong></div></div>
+      <div class="dep-list" id="depList"></div>
+    </div>
+  </div>
+
+  <footer>拖曳長條可調整日期，拖邊緣可調整長短。資料自動存於瀏覽器 localStorage；換裝置請用「匯出 JSON」。</footer>
+</div>
+
+<div class="modal-backdrop" id="modalBackdrop">
+  <div class="modal">
+    <h3 id="modalTitle">新增任務</h3>
+    <div class="field">
+      <label>名稱</label>
+      <input type="text" id="fName" placeholder="例如：需求訪談">
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label>上層項目（可選，設定為子任務）</label>
+        <select id="fParent"><option value="">— 無（頂層）—</option></select>
+      </div>
+      <div class="field">
+        <label>類型</label>
+        <select id="fType"><option value="task">一般任務</option><option value="milestone">里程碑</option></select>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>開始日期</label><input type="date" id="fStart"></div>
+      <div class="field" id="fEndWrap"><label>結束日期</label><input type="date" id="fEnd"></div>
+    </div>
+    <div class="field">
+      <label>進度 (%)</label>
+      <input type="number" id="fProgress" min="0" max="100" value="0">
+    </div>
+    <div class="field">
+      <label>顏色</label>
+      <div class="color-options" id="colorOptions"></div>
+    </div>
+    <div class="field">
+      <label>前置任務（完成後才能開始本任務）</label>
+      <div class="dep-checks" id="depChecks"></div>
+    </div>
+    <div class="actions">
+      <button class="ghost" id="modalCancel">取消</button>
+      <button class="primary" id="modalSave">儲存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'gantt_system_v1';
+const COLORS = ['#6fb1ff','#5fd68a','#ffb545','#ff8a5c','#c792ea','#ff6b9d','#4dd0e1','#a3be8c'];
+const ZOOM = { day:{colWidth:32}, week:{colWidth:14}, month:{colWidth:6} };
+const ROWH = 40, HEADH = 30;
+
+let state = loadState() || defaultState();
+let editingId = null;
+let selectedColor = COLORS[0];
+let dragState = null;
+let barGeom = {}; // id -> {rowIndex, offStart, offLen, hidden}
+let colWidth = ZOOM.day.colWidth;
+
+function defaultState(){
+  return { projectName:'未命名專案', viewStart: fmtDate(new Date()), viewDays:60, zoom:'day',
+    showCritical:false, tasks:[], dependencies:[] };
+}
+function loadState(){ try{ const r=localStorage.getItem(STORAGE_KEY); return r?JSON.parse(r):null; }catch(e){ return null; } }
+function saveState(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+function fmtDate(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function parseDate(s){ const [y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d); }
+function addDays(d,n){ const nd=new Date(d); nd.setDate(nd.getDate()+n); return nd; }
+function dayDiff(a,b){ return Math.round((b-a)/86400000); }
+function isSameDay(a,b){ return a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate(); }
+function uid(){ return 't_'+Math.random().toString(36).slice(2,9); }
+
+function getChildren(pid){ return state.tasks.filter(t=>t.parentId===pid); }
+function isGroup(id){ return getChildren(id).length>0; }
+function getDescendantIds(id){
+  let out=[];
+  getChildren(id).forEach(c=>{ out.push(c.id); out=out.concat(getDescendantIds(c.id)); });
+  return out;
+}
+function computeGroupSpan(id){
+  const children=getChildren(id);
+  if(children.length===0) return null;
+  let starts=[],ends=[],durAcc=0,progAcc=0;
+  children.forEach(c=>{
+    const span = isGroup(c.id)?computeGroupSpan(c.id):{start:c.start,end:c.end,progress:c.progress};
+    starts.push(parseDate(span.start)); ends.push(parseDate(span.end));
+    const dur=dayDiff(parseDate(span.start),parseDate(span.end))+1;
+    durAcc+=dur; progAcc+=span.progress*dur;
+  });
+  return { start:fmtDate(new Date(Math.min(...starts))), end:fmtDate(new Date(Math.max(...ends))), progress: durAcc>0?Math.round(progAcc/durAcc):0 };
+}
+function flattenVisible(){
+  const result=[];
+  function walk(pid,depth){
+    getChildren(pid).forEach(t=>{
+      result.push({task:t, depth});
+      if(!t.collapsed) walk(t.id, depth+1);
+    });
+  }
+  walk(null,0);
+  return result;
+}
+
+function computeCriticalSet(){
+  const durations={};
+  state.tasks.forEach(t=>{ durations[t.id]=dayDiff(parseDate(t.start),parseDate(t.end))+1; });
+  const incoming={}, outgoing={};
+  state.tasks.forEach(t=>{ incoming[t.id]=[]; outgoing[t.id]=[]; });
+  state.dependencies.forEach(d=>{ if(incoming[d.to] && outgoing[d.from]){ incoming[d.to].push(d.from); outgoing[d.from].push(d.to);} });
+  const order=[], visited={};
+  function visit(id){ if(visited[id])return; visited[id]=true; incoming[id].forEach(visit); order.push(id); }
+  state.tasks.forEach(t=>visit(t.id));
+  const ef={};
+  order.forEach(id=>{ const preds=incoming[id]; const base=preds.length?Math.max(...preds.map(p=>ef[p])):0; ef[id]=base+durations[id]; });
+  let maxEf=-1, endId=null;
+  Object.keys(ef).forEach(id=>{ if(ef[id]>maxEf){maxEf=ef[id]; endId=id;} });
+  const crit=new Set();
+  function backtrack(id){
+    crit.add(id);
+    const preds=incoming[id];
+    if(!preds.length) return;
+    const target=ef[id]-durations[id];
+    const p=preds.find(p=>ef[p]===target);
+    if(p) backtrack(p);
+  }
+  if(endId) backtrack(endId);
+  return crit;
+}
+
+// ---- DOM refs ----
+const projectNameInput=document.getElementById('projectName');
+const projectMeta=document.getElementById('projectMeta');
+const viewStartInput=document.getElementById('viewStart');
+const viewDaysSelect=document.getElementById('viewDays');
+const zoomSel=document.getElementById('zoomSel');
+const critToggle=document.getElementById('critToggle');
+const ganttEl=document.getElementById('gantt');
+const ganttScroll=document.getElementById('ganttScroll');
+const emptyState=document.getElementById('emptyState');
+const legendEl=document.getElementById('legend');
+const depListEl=document.getElementById('depList');
+const modalBackdrop=document.getElementById('modalBackdrop');
+const modalTitle=document.getElementById('modalTitle');
+const fName=document.getElementById('fName');
+const fParent=document.getElementById('fParent');
+const fType=document.getElementById('fType');
+const fStart=document.getElementById('fStart');
+const fEnd=document.getElementById('fEnd');
+const fEndWrap=document.getElementById('fEndWrap');
+const fProgress=document.getElementById('fProgress');
+const colorOptions=document.getElementById('colorOptions');
+const depChecks=document.getElementById('depChecks');
+
+function init(){
+  projectNameInput.value=state.projectName;
+  viewStartInput.value=state.viewStart;
+  viewDaysSelect.value=String(state.viewDays);
+  zoomSel.value=state.zoom;
+  critToggle.checked=state.showCritical;
+  buildColorOptions();
+  render();
+}
+function buildColorOptions(){
+  colorOptions.innerHTML='';
+  COLORS.forEach(c=>{
+    const d=document.createElement('div');
+    d.className='color-dot'; d.style.background=c; d.dataset.color=c;
+    d.addEventListener('click',()=>{ selectedColor=c; [...colorOptions.children].forEach(ch=>ch.classList.remove('sel')); d.classList.add('sel'); });
+    colorOptions.appendChild(d);
+  });
+}
+
+projectNameInput.addEventListener('input',()=>{ state.projectName=projectNameInput.value; saveState(); render(); });
+viewStartInput.addEventListener('change',()=>{ state.viewStart=viewStartInput.value; saveState(); render(); });
+viewDaysSelect.addEventListener('change',()=>{ state.viewDays=parseInt(viewDaysSelect.value,10); saveState(); render(); });
+zoomSel.addEventListener('change',()=>{ state.zoom=zoomSel.value; saveState(); render(); });
+critToggle.addEventListener('change',()=>{ state.showCritical=critToggle.checked; saveState(); render(); });
+
+document.getElementById('todayBtn').addEventListener('click',()=>{
+  state.viewStart=fmtDate(new Date()); viewStartInput.value=state.viewStart; saveState(); render();
+});
+document.getElementById('fitBtn').addEventListener('click',()=>{
+  if(state.tasks.length===0) return;
+  let minStart=null,maxEnd=null;
+  state.tasks.forEach(t=>{ const s=parseDate(t.start),e=parseDate(t.end); if(!minStart||s<minStart)minStart=s; if(!maxEnd||e>maxEnd)maxEnd=e; });
+  minStart=addDays(minStart,-2); maxEnd=addDays(maxEnd,2);
+  state.viewStart=fmtDate(minStart);
+  const days=dayDiff(minStart,maxEnd);
+  let bucket=30;
+  [30,45,60,90,180].forEach(v=>{ if(days>v) bucket=v; });
+  if(days>180) bucket=days;
+  state.viewDays=bucket;
+  viewStartInput.value=state.viewStart;
+  if(![...viewDaysSelect.options].some(o=>o.value===String(bucket))){
+    const opt=document.createElement('option'); opt.value=bucket; opt.textContent=bucket+' 天'; viewDaysSelect.appendChild(opt);
+  }
+  viewDaysSelect.value=String(bucket);
+  saveState(); render();
+});
+
+document.getElementById('newProjectBtn').addEventListener('click',()=>{
+  if(!confirm('建立新專案將清除目前畫面上的資料，確定嗎？')) return;
+  state=defaultState(); init();
+});
+document.getElementById('exportBtn').addEventListener('click',()=>{
+  const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download=(state.projectName||'project').replace(/[^\w\-\u4e00-\u9fff]+/g,'_')+'_gantt.json';
+  document.body.appendChild(a); a.click(); a.remove();
+});
+document.getElementById('importBtn').addEventListener('click',()=>document.getElementById('importFile').click());
+document.getElementById('importFile').addEventListener('change',e=>{
+  const file=e.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{ const data=JSON.parse(reader.result); if(!data.tasks) throw 0;
+      state=Object.assign(defaultState(),data); saveState(); init();
+    }catch(err){ alert('匯入失敗，請確認是這個工具匯出的 JSON 檔案。'); }
+  };
+  reader.readAsText(file); e.target.value='';
+});
+document.getElementById('exportCsvBtn').addEventListener('click',()=>{
+  const rows=[['名稱','開始日期','結束日期','進度(%)','類型','上層項目']];
+  state.tasks.forEach(t=>{
+    const parent = t.parentId ? (state.tasks.find(p=>p.id===t.parentId)||{}).name || '' : '';
+    rows.push([t.name,t.start,t.end,t.progress,t.milestone?'里程碑':'任務',parent]);
+  });
+  const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download=(state.projectName||'project').replace(/[^\w\-\u4e00-\u9fff]+/g,'_')+'.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+});
+document.getElementById('printBtn').addEventListener('click',()=>window.print());
+
+document.getElementById('addTaskBtn').addEventListener('click',()=>openModal(null,null));
+document.getElementById('modalCancel').addEventListener('click',closeModal);
+modalBackdrop.addEventListener('click',e=>{ if(e.target===modalBackdrop) closeModal(); });
+fType.addEventListener('change',()=>{ fEndWrap.style.display = fType.value==='milestone' ? 'none' : 'flex'; });
+
+function openModal(task, defaultParentId){
+  editingId = task ? task.id : null;
+  modalTitle.textContent = task ? '編輯項目' : '新增任務';
+  fName.value = task ? task.name : '';
+  fType.value = task && task.milestone ? 'milestone' : 'task';
+  fEndWrap.style.display = fType.value==='milestone' ? 'none' : 'flex';
+  fStart.value = task ? task.start : state.viewStart;
+  fEnd.value = task ? task.end : fmtDate(addDays(parseDate(state.viewStart),4));
+  fProgress.value = task ? task.progress : 0;
+  selectedColor = task ? task.color : COLORS[state.tasks.length % COLORS.length];
+  [...colorOptions.children].forEach(ch=>ch.classList.toggle('sel', ch.dataset.color===selectedColor));
+
+  // parent options: exclude self + descendants
+  fParent.innerHTML='<option value="">— 無（頂層）—</option>';
+  const exclude = new Set(task ? [task.id, ...getDescendantIds(task.id)] : []);
+  state.tasks.filter(t=>!exclude.has(t.id) && !t.milestone).forEach(t=>{
+    const opt=document.createElement('option'); opt.value=t.id; opt.textContent=t.name;
+    fParent.appendChild(opt);
+  });
+  fParent.value = task ? (task.parentId||'') : (defaultParentId||'');
+
+  // dependency checkboxes: exclude self + descendants
+  depChecks.innerHTML='';
+  const currentDeps = state.dependencies.filter(d=>task && d.to===task.id).map(d=>d.from);
+  const candidates = state.tasks.filter(t=>!exclude.has(t.id) && (!task || t.id!==task.id));
+  if(candidates.length===0){
+    depChecks.innerHTML='<span style="color:var(--sub); font-size:12px;">尚無其他任務可設為前置</span>';
+  } else {
+    candidates.forEach(t=>{
+      const lab=document.createElement('label');
+      const cb=document.createElement('input'); cb.type='checkbox'; cb.value=t.id;
+      cb.checked = currentDeps.includes(t.id);
+      lab.appendChild(cb);
+      lab.appendChild(document.createTextNode(t.name));
+      depChecks.appendChild(lab);
+    });
+  }
+
+  modalBackdrop.classList.add('show');
+  fName.focus();
+}
+function closeModal(){ modalBackdrop.classList.remove('show'); editingId=null; }
+
+document.getElementById('modalSave').addEventListener('click',()=>{
+  const name=fName.value.trim();
+  if(!name){ alert('請輸入名稱'); return; }
+  if(!fStart.value){ alert('請選擇開始日期'); return; }
+  const isMilestone = fType.value==='milestone';
+  const end = isMilestone ? fStart.value : (fEnd.value || fStart.value);
+  if(!isMilestone && parseDate(end) < parseDate(fStart.value)){ alert('結束日期不能早於開始日期'); return; }
+  const progress = Math.max(0, Math.min(100, parseInt(fProgress.value||'0',10)));
+  const parentId = fParent.value || null;
+  const depFrom = [...depChecks.querySelectorAll('input[type=checkbox]:checked')].map(cb=>cb.value);
+
+  let id;
+  if(editingId){
+    const t=state.tasks.find(t=>t.id===editingId);
+    t.name=name; t.start=fStart.value; t.end=end; t.progress=progress;
+    t.color=selectedColor; t.parentId=parentId; t.milestone=isMilestone;
+    id=t.id;
+    state.dependencies = state.dependencies.filter(d=>d.to!==id);
+  } else {
+    id=uid();
+    state.tasks.push({ id, name, start:fStart.value, end, progress, color:selectedColor, parentId, milestone:isMilestone, collapsed:false });
+  }
+  depFrom.forEach(fromId=>{ state.dependencies.push({from:fromId, to:id}); });
+
+  saveState(); closeModal(); render();
+});
+
+function removeTask(id){
+  const kids = getDescendantIds(id);
+  if(!confirm(kids.length ? `這個項目底下還有 ${kids.length} 個子項目，將一併刪除，確定嗎？` : '刪除這個項目？')) return;
+  const allIds = new Set([id, ...kids]);
+  state.tasks = state.tasks.filter(t=>!allIds.has(t.id));
+  state.dependencies = state.dependencies.filter(d=>!allIds.has(d.from) && !allIds.has(d.to));
+  saveState(); render();
+}
+function toggleCollapse(id){
+  const t=state.tasks.find(t=>t.id===id); t.collapsed=!t.collapsed; saveState(); render();
+}
+function moveSibling(id, dir){
+  const t=state.tasks.find(t=>t.id===id);
+  const siblings = getChildren(t.parentId);
+  const idx = siblings.findIndex(s=>s.id===id);
+  const swapIdx = idx+dir;
+  if(swapIdx<0 || swapIdx>=siblings.length) return;
+  const a=siblings[idx], b=siblings[swapIdx];
+  const ia=state.tasks.indexOf(a), ib=state.tasks.indexOf(b);
+  state.tasks[ia]=b; state.tasks[ib]=a;
+  saveState(); render();
+}
+function removeDependency(idx){
+  state.dependencies.splice(idx,1); saveState(); render();
+}
+
+// ---- global drag handling ----
+window.addEventListener('mousemove', e=>{
+  if(!dragState) return;
+  const dx = e.clientX - dragState.startX;
+  const deltaDays = Math.round(dx/colWidth);
+  const t = state.tasks.find(t=>t.id===dragState.taskId);
+  if(!t) return;
+  if(dragState.mode==='move'){
+    t.start = fmtDate(addDays(dragState.origStart, deltaDays));
+    t.end = fmtDate(addDays(dragState.origEnd, deltaDays));
+  } else if(dragState.mode==='resize-left'){
+    let ns = addDays(dragState.origStart, deltaDays);
+    if(ns > dragState.origEnd) ns = new Date(dragState.origEnd);
+    t.start = fmtDate(ns);
+  } else if(dragState.mode==='resize-right'){
+    let ne = addDays(dragState.origEnd, deltaDays);
+    if(ne < dragState.origStart) ne = new Date(dragState.origStart);
+    t.end = fmtDate(ne);
+  }
+  render();
+});
+window.addEventListener('mouseup', ()=>{
+  if(dragState){ dragState=null; document.body.style.cursor=''; saveState(); }
+});
+
+function render(){
+  colWidth = ZOOM[state.zoom].colWidth;
+  projectMeta.textContent = `${state.tasks.length} 個項目`;
+  ganttEl.innerHTML=''; legendEl.innerHTML=''; depListEl.innerHTML='';
+
+  const rows = flattenVisible();
+  emptyState.style.display = rows.length===0 ? 'block' : 'none';
+
+  const viewStart = parseDate(state.viewStart);
+  const days = state.viewDays;
+  const nameColWidth = 260;
+  ganttEl.style.gridTemplateColumns = `${nameColWidth}px repeat(${days}, ${colWidth}px)`;
+
+  const today = new Date();
+  const criticalSet = state.showCritical ? computeCriticalSet() : new Set();
+
+  // header row 1: months
+  const r1 = document.createElement('div'); r1.className='g-header-row r1';
+  const corner1=document.createElement('div'); corner1.className='g-corner'; corner1.textContent=state.projectName;
+  r1.appendChild(corner1);
+  let i=0;
+  while(i<days){
+    const d=addDays(viewStart,i); const month=d.getMonth();
+    let span=0,j=i;
+    while(j<days){ const dd=addDays(viewStart,j); if(dd.getMonth()!==month) break; span++; j++; }
+    const cell=document.createElement('div'); cell.className='g-month-cell'; cell.style.gridColumn=`span ${span}`;
+    cell.textContent = `${d.getFullYear()}/${String(month+1).padStart(2,'0')}`;
+    r1.appendChild(cell); i+=span;
+  }
+  ganttEl.appendChild(r1);
+
+  // header row 2: day numbers or week groups
+  const r2=document.createElement('div'); r2.className='g-header-row r2';
+  const corner2=document.createElement('div'); corner2.className='g-corner'; corner2.textContent='任務 / 項目';
+  r2.appendChild(corner2);
+  if(state.zoom==='week'){
+    let k=0;
+    while(k<days){
+      const span=Math.min(7, days-k);
+      const d=addDays(viewStart,k);
+      const cell=document.createElement('div'); cell.className='g-sub-cell'; cell.style.gridColumn=`span ${span}`;
+      cell.textContent = `${d.getMonth()+1}/${d.getDate()}`;
+      r2.appendChild(cell); k+=span;
+    }
+  } else if(state.zoom==='month'){
+    const cell=document.createElement('div'); cell.className='g-sub-cell'; cell.style.gridColumn=`span ${days}`; cell.textContent='';
+    r2.appendChild(cell);
+  } else {
+    for(let k=0;k<days;k++){
+      const d=addDays(viewStart,k); const dow=d.getDay();
+      const cell=document.createElement('div');
+      cell.className='g-sub-cell'+((dow===0||dow===6)?' weekend':'')+(isSameDay(d,today)?' today':'');
+      cell.textContent=d.getDate();
+      r2.appendChild(cell);
+    }
+  }
+  ganttEl.appendChild(r2);
+
+  barGeom = {};
+
+  rows.forEach((rowData, rowIndex)=>{
+    const t = rowData.task;
+    const depth = rowData.depth;
+    const group = isGroup(t.id);
+    const row = document.createElement('div'); row.className='g-row'; row.style.position='relative';
+
+    const nameCell=document.createElement('div'); nameCell.className='g-name-cell';
+    const indent=document.createElement('span'); indent.className='indent'; indent.style.width=(depth*16)+'px'; indent.style.display='inline-block';
+    nameCell.appendChild(indent);
+
+    if(group){
+      const tog=document.createElement('span'); tog.className='toggle'; tog.textContent = t.collapsed ? '▶' : '▼';
+      tog.addEventListener('click',()=>toggleCollapse(t.id));
+      nameCell.appendChild(tog);
+    } else {
+      const sp=document.createElement('span'); sp.style.width='16px'; sp.style.display='inline-block';
+      nameCell.appendChild(sp);
+    }
+
+    if(t.milestone){
+      const ic=document.createElement('span'); ic.className='milestone-ic'; ic.textContent='◆';
+      nameCell.appendChild(ic);
+    } else if(!group){
+      const sw=document.createElement('span'); sw.className='swatch'; sw.style.background=t.color;
+      nameCell.appendChild(sw);
+    }
+
+    const nameInput=document.createElement('input'); nameInput.type='text'; nameInput.value=t.name;
+    nameInput.addEventListener('change',()=>{ t.name=nameInput.value; saveState(); render(); });
+    nameCell.appendChild(nameInput);
+
+    const btns=document.createElement('div'); btns.className='row-btns';
+    const upBtn=document.createElement('button'); upBtn.textContent='↑'; upBtn.title='上移'; upBtn.addEventListener('click',()=>moveSibling(t.id,-1));
+    const downBtn=document.createElement('button'); downBtn.textContent='↓'; downBtn.title='下移'; downBtn.addEventListener('click',()=>moveSibling(t.id,1));
+    const addChildBtn=document.createElement('button'); addChildBtn.textContent='+子'; addChildBtn.title='新增子任務'; addChildBtn.addEventListener('click',()=>openModal(null, t.id));
+    const editBtn=document.createElement('button'); editBtn.textContent='✎'; editBtn.title='編輯'; editBtn.addEventListener('click',()=>openModal(t));
+    const rmBtn=document.createElement('button'); rmBtn.className='rm-btn'; rmBtn.textContent='✕'; rmBtn.title='刪除'; rmBtn.addEventListener('click',()=>removeTask(t.id));
+    [upBtn,downBtn,addChildBtn,editBtn,rmBtn].forEach(b=>btns.appendChild(b));
+    nameCell.appendChild(btns);
+
+    row.appendChild(nameCell);
+
+    for(let k=0;k<days;k++){
+      const d=addDays(viewStart,k); const dow=d.getDay();
+      const cell=document.createElement('div');
+      cell.className='g-cell'+((dow===0||dow===6)?' weekend':'')+(isSameDay(d,today)?' today':'');
+      row.appendChild(cell);
+    }
+    ganttEl.appendChild(row);
+
+    // bar geometry
+    const span = group ? computeGroupSpan(t.id) : {start:t.start, end:t.end, progress:t.progress};
+    const tStart=parseDate(span.start), tEnd=parseDate(span.end);
+    const offset=dayDiff(viewStart,tStart);
+    const length=dayDiff(tStart,tEnd)+1;
+    const visible = !(offset+length<=0 || offset>=days);
+    barGeom[t.id] = { rowIndex, offStart:offset, offEnd:offset+length, hidden:!visible };
+    if(!visible) return;
+
+    const isCrit = criticalSet.has(t.id) && !group;
+
+    if(t.milestone){
+      const left = nameColWidth + offset*colWidth + colWidth/2 - 10;
+      const el=document.createElement('div'); el.className='milestone'+(isCrit?' critical':'');
+      el.style.left=left+'px'; el.style.background=t.color;
+      el.title=`${t.name}\n${t.start}`;
+      el.addEventListener('mousedown', e=>{
+        e.preventDefault();
+        dragState={ taskId:t.id, mode:'move', startX:e.clientX, origStart:parseDate(t.start), origEnd:parseDate(t.end) };
+        document.body.style.cursor='grabbing';
+      });
+      row.appendChild(el);
+      const lbl=document.createElement('div'); lbl.className='milestone-label'; lbl.style.left=(left+22)+'px'; lbl.textContent=t.name;
+      row.appendChild(lbl);
+    } else if(group){
+      const clampOff=Math.max(0,offset), clampEnd=Math.min(days,offset+length);
+      const left=nameColWidth+clampOff*colWidth+1;
+      const width=(clampEnd-clampOff)*colWidth-2;
+      const el=document.createElement('div'); el.className='bar-group';
+      el.style.left=left+'px'; el.style.width=Math.max(4,width)+'px';
+      const fill=document.createElement('div'); fill.className='gfill'; fill.style.width=span.progress+'%';
+      el.appendChild(fill);
+      row.appendChild(el);
+      const lbl=document.createElement('div'); lbl.className='bar-group-label'; lbl.style.left=left+'px'; lbl.textContent=`${t.name} (${span.progress}%)`;
+      row.appendChild(lbl);
+    } else {
+      const clampOff=Math.max(0,offset), clampEnd=Math.min(days,offset+length);
+      const left=nameColWidth+clampOff*colWidth+2;
+      const width=(clampEnd-clampOff)*colWidth-4;
+      const el=document.createElement('div'); el.className='bar'+(isCrit?' critical':'');
+      el.style.left=left+'px'; el.style.width=Math.max(6,width)+'px'; el.style.background=t.color;
+      el.title=`${t.name}\n${t.start} → ${t.end}\n進度 ${t.progress}%`;
+
+      const fill=document.createElement('div'); fill.className='progress-fill'; fill.style.width=t.progress+'%';
+      el.appendChild(fill);
+      const label=document.createElement('span'); label.className='bar-label';
+      label.textContent = t.progress>0 ? `${t.name} (${t.progress}%)` : t.name;
+      el.appendChild(label);
+
+      el.addEventListener('mousedown', e=>{
+        if(e.target.classList.contains('rh')) return;
+        e.preventDefault();
+        dragState={ taskId:t.id, mode:'move', startX:e.clientX, origStart:parseDate(t.start), origEnd:parseDate(t.end) };
+        document.body.style.cursor='grabbing';
+      });
+      const rhL=document.createElement('div'); rhL.className='rh left';
+      rhL.addEventListener('mousedown', e=>{
+        e.stopPropagation(); e.preventDefault();
+        dragState={ taskId:t.id, mode:'resize-left', startX:e.clientX, origStart:parseDate(t.start), origEnd:parseDate(t.end) };
+        document.body.style.cursor='ew-resize';
+      });
+      const rhR=document.createElement('div'); rhR.className='rh right';
+      rhR.addEventListener('mousedown', e=>{
+        e.stopPropagation(); e.preventDefault();
+        dragState={ taskId:t.id, mode:'resize-right', startX:e.clientX, origStart:parseDate(t.start), origEnd:parseDate(t.end) };
+        document.body.style.cursor='ew-resize';
+      });
+      el.appendChild(rhL); el.appendChild(rhR);
+      row.appendChild(el);
+    }
+  });
+
+  // dependency arrows
+  const totalW = nameColWidth + days*colWidth;
+  const totalH = HEADH*2 + rows.length*ROWH;
+  const svgNS='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(svgNS,'svg'); svg.id='depSvg';
+  svg.setAttribute('width', totalW); svg.setAttribute('height', totalH);
+  svg.style.width=totalW+'px'; svg.style.height=totalH+'px';
+  const defs=document.createElementNS(svgNS,'defs');
+  ['normal','crit'].forEach(kind=>{
+    const marker=document.createElementNS(svgNS,'marker');
+    marker.setAttribute('id','arrow-'+kind); marker.setAttribute('markerWidth','8'); marker.setAttribute('markerHeight','8');
+    marker.setAttribute('refX','6'); marker.setAttribute('refY','3'); marker.setAttribute('orient','auto');
+    const path=document.createElementNS(svgNS,'path'); path.setAttribute('d','M0,0 L6,3 L0,6 Z');
+    path.setAttribute('fill', kind==='crit' ? 'var(--crit)' : '#7d838d');
+    marker.appendChild(path); defs.appendChild(marker);
+  });
+  svg.appendChild(defs);
+
+  const criticalSet2 = criticalSet;
+  state.dependencies.forEach((d,idx)=>{
+    const g1=barGeom[d.from], g2=barGeom[d.to];
+    if(!g1 || !g2 || g1.hidden || g2.hidden) return;
+    const x1 = nameColWidth + g1.offEnd*colWidth;
+    const y1 = HEADH*2 + g1.rowIndex*ROWH + ROWH/2;
+    const x2 = nameColWidth + g2.offStart*colWidth;
+    const y2 = HEADH*2 + g2.rowIndex*ROWH + ROWH/2;
+    const midX = x1 + Math.max(10,(x2-x1)/2);
+    const isCritEdge = criticalSet2.has(d.from) && criticalSet2.has(d.to);
+    const path=document.createElementNS(svgNS,'path');
+    const d_attr = `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2-6} ${y2}`;
+    path.setAttribute('d', d_attr);
+    path.setAttribute('fill','none');
+    path.setAttribute('stroke', isCritEdge ? 'var(--crit)' : '#7d838d');
+    path.setAttribute('stroke-width', isCritEdge ? '2' : '1.4');
+    path.setAttribute('marker-end', isCritEdge ? 'url(#arrow-crit)' : 'url(#arrow-normal)');
+    svg.appendChild(path);
+  });
+  ganttEl.appendChild(svg);
+
+  // today marker line
+  const todayOffset = dayDiff(viewStart, today);
+  if(todayOffset>=0 && todayOffset<days){
+    const line=document.createElement('div'); line.className='today-line';
+    line.style.left=(nameColWidth+todayOffset*colWidth)+'px';
+    line.style.height=totalH+'px';
+    ganttEl.appendChild(line);
+  }
+
+  // legend
+  const l1=document.createElement('span'); l1.innerHTML=`<span class="dot" style="background:var(--today);"></span>今天`;
+  const l2=document.createElement('span'); l2.innerHTML=`<span class="dot" style="background:var(--crit);"></span>關鍵路徑`;
+  const l3=document.createElement('span'); l3.textContent=`共 ${state.tasks.length} 個項目`;
+  legendEl.appendChild(l3); legendEl.appendChild(l1); legendEl.appendChild(l2);
+
+  // dependency list panel
+  if(state.dependencies.length===0){
+    depListEl.innerHTML='<div style="color:var(--sub); font-size:12.5px; padding:6px 0;">尚未設定相依關係。編輯任務時可指定「前置任務」。</div>';
+  } else {
+    state.dependencies.forEach((d,idx)=>{
+      const from=state.tasks.find(t=>t.id===d.from), to=state.tasks.find(t=>t.id===d.to);
+      if(!from||!to) return;
+      const item=document.createElement('div'); item.className='dep-item';
+      const span=document.createElement('span'); span.className='names'; span.textContent=`${from.name} → ${to.name}`;
+      const rm=document.createElement('button'); rm.textContent='移除'; rm.addEventListener('click',()=>removeDependency(idx));
+      item.appendChild(span); item.appendChild(rm);
+      depListEl.appendChild(item);
+    });
+  }
+}
+
+init();
+</script>
+</body>
+</html>
